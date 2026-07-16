@@ -27,31 +27,37 @@ http:
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/
       name: WeatherKit.api.airQualityScale.request
       type: request
-      argument:
+      argument: |-
+        {{{scriptParams}}}
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
       name: WeatherKit.api.availability.request
       type: request
-      argument:
+      argument: |-
+        {{{scriptParams}}}
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
       name: WeatherKit.api.weather.request
       type: request
-      argument:
+      argument: |-
+        {{{scriptParams}}}
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
       name: WeatherKit.api.availability.response
       type: response
       require-body: true
-      argument:
+      argument: |-
+        {{{scriptParams}}}
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/severeWeatherNotificationChannels\/global$
       name: WeatherKit.api.severeWeatherNotificationChannels.response
       type: response
       require-body: true
-      argument:
+      argument: |-
+        {{{scriptParams}}}
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
       name: WeatherKit.api.weather.response
       type: response
       require-body: true
       binary-mode: true
-      argument:
+      argument: |-
+        {{{scriptParams}}}
 
 script-providers:
   WeatherKit.api.airQualityScale.request:

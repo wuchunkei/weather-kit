@@ -19,7 +19,7 @@ function getRequestCountry($request, url) {
 }
 
 function setHeader(headers, name, value) {
-    const key = Object.keys(headers).find(key => key.toLowerCase() === name.toLowerCase()) ?? name;
+    const key = Object.hasOwn(headers, name) ? name : (Object.keys(headers).find(key => key.toLowerCase() === name.toLowerCase()) ?? name);
     headers[key] = value;
 }
 

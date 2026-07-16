@@ -17,7 +17,7 @@ author: |-
 homepage: "https://github.com/wuchunkei/weather-kit"
 icon: "https://developer.apple.com/assets/elements/icons/weatherkit/weatherkit-128x128.png"
 category: " iRingo"
-date: "2026-07-16 16:48:39"
+date: "2026-07-16 17:06:53"
 version: "3.1.8"
 
 rules:
@@ -33,31 +33,37 @@ http:
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/
       name: WeatherKit.api.airQualityScale.request
       type: request
-      argument:
+      argument: |-
+        
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
       name: WeatherKit.api.availability.request
       type: request
-      argument:
+      argument: |-
+        
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
       name: WeatherKit.api.weather.request
       type: request
-      argument:
+      argument: |-
+        
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
       name: WeatherKit.api.availability.response
       type: response
       require-body: true
-      argument:
+      argument: |-
+        
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/severeWeatherNotificationChannels\/global$
       name: WeatherKit.api.severeWeatherNotificationChannels.response
       type: response
       require-body: true
-      argument:
+      argument: |-
+        
     - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
       name: WeatherKit.api.weather.response
       type: response
       require-body: true
       binary-mode: true
-      argument:
+      argument: |-
+        
 
 script-providers:
   WeatherKit.api.airQualityScale.request:

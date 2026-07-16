@@ -9,6 +9,8 @@
   * Fixed AQI replacement scope parsing when client settings provide a single string value such as `CN` or `.*`.
   * Improved forced US/CN AQI standard fallback by continuing to pollutant-capable providers when the selected AQI source returns only an index.
   * Added a QWeather AQI fallback to `v7/air/now` when the newer `airquality/v1` current endpoint is unavailable.
+  * Fixed mixed-case WeatherKit country headers so both `GeoCountryCode` and `geocountrycode` are virtualized consistently for next-hour precipitation in regions such as Hong Kong.
+  * Fixed generated Stash/Egern YAML script arguments so full-version provider settings are passed to request and response scripts instead of falling back to defaults.
 
 ## 3.1.7
 
