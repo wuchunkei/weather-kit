@@ -52,14 +52,15 @@ export const output = {
 const weatherReplace: Arg = {
     key: "Weather.Replace",
     name: "[Weather] Replacement Scope",
-    defaultValue: "CN",
+    defaultValue: "OFF",
     type: "string",
     options: [
+        { key: "OFF", label: "Disabled" },
         { key: "CN", label: "Mainland China" },
         { key: "CN|HK|MO|TW", label: "Mainland China, Hong Kong, Macau, and Taiwan" },
         { key: ".*", label: "All Regions" },
     ],
-    description: "Replace weather data only for matching regions.",
+    description: "Replace weather data only for matching regions. Keep Disabled when you only need AQI replacement.",
 };
 
 const weatherProvider: Arg = {
@@ -118,6 +119,87 @@ const nextHourFallbackProvider: Arg = {
 export const nextHour = [nextHourProvider, nextHourFallbackProvider];
 const nextHourFull = [nextHourProvider, nextHourFallbackProvider];
 
+const airQualityReplace: Arg = {
+    key: "AirQuality.Replace",
+    name: "[Air Quality] Replacement Scope",
+    defaultValue: "CN",
+    type: "string",
+    options: [
+        { key: "CN", label: "Mainland China" },
+        { key: "CN|HK|MO|TW", label: "Mainland China, Hong Kong, Macau, and Taiwan" },
+        { key: ".*", label: "All Regions" },
+    ],
+    description: "Replace air-quality data only for matching regions.",
+};
+
+const airQualityProvider: Arg = {
+    key: "AirQuality.Provider",
+    name: "[Air Quality] Data Source",
+    defaultValue: "WeatherKit",
+    type: "string",
+    options: [
+        { key: "WeatherKit", label: "WeatherKit (No replacement)" },
+        { key: "IQAir", label: "IQAir" },
+        { key: "QWeather", label: "QWeather" },
+        { key: "WAQI", label: "WAQI" },
+    ],
+    description: "Use the selected provider to replace AQI. IQAir results can be supplemented by the configured fallback providers when pollutant details are missing.",
+};
+
+const airQualityPollutantsProvider: Arg = {
+    key: "AirQuality.Pollutants.Provider",
+    name: "[Air Quality] Pollutants Source",
+    defaultValue: "Auto",
+    type: "string",
+    options: [
+        { key: "Auto", label: "Auto" },
+        { key: "IndexProvider", label: "Same as AQI Source" },
+        { key: "WeatherKit", label: "WeatherKit" },
+        { key: "IQAir", label: "IQAir" },
+        { key: "QWeather", label: "QWeather" },
+        { key: "WAQI", label: "WAQI" },
+    ],
+    description: "Choose where pollutant concentrations come from. Auto keeps the AQI source's own pollutants, preserves WeatherKit pollutants when available, and tries QWeather/IQAir when pollutant details are missing.",
+};
+
+const airQualityStandard: Arg = {
+    key: "AirQuality.Standard",
+    name: "[Air Quality] AQI Standard",
+    defaultValue: "Provider",
+    type: "string",
+    options: [
+        { key: "Provider", label: "Provider Default" },
+        { key: "US", label: "US AQI (EPA NowCast)" },
+        { key: "CN", label: "China AQI (HJ 633-2012)" },
+    ],
+    description: "Choose the AQI standard used for display. Provider Default keeps the selected provider's own AQI; US or China recalculates AQI from pollutant concentrations when available.",
+};
+
+const airQualityRequestTimeout: Arg = {
+    key: "AirQuality.RequestTimeout",
+    name: "[Air Quality] Request Timeout",
+    defaultValue: 3000,
+    type: "number",
+    boxJsType: "number",
+    placeholder: "3000",
+    description: "Maximum wait time in milliseconds for each third-party AQI provider before falling back or keeping the original WeatherKit response. Use 3000 for normal use, or 5000 when QWeather/IQAir is slow.",
+};
+
+const airQualityFallbackProvider: Arg = {
+    key: "AirQuality.Fallback.Provider",
+    name: "[Air Quality] Fallback Sources",
+    defaultValue: ["QWeather", "WAQI"],
+    type: "array",
+    options: [
+        { key: "QWeather", label: "QWeather" },
+        { key: "WAQI", label: "WAQI" },
+    ],
+    description: "Fallback order used when the primary AQI provider is unavailable. Pollutant details are fetched from fallback providers only when a forced AQI standard needs them.",
+};
+
+export const airQuality = [airQualityReplace, airQualityProvider, airQualityPollutantsProvider, airQualityStandard, airQualityRequestTimeout, airQualityFallbackProvider];
+const airQualityFull = [airQualityReplace, airQualityProvider, airQualityPollutantsProvider, airQualityStandard, airQualityRequestTimeout, airQualityFallbackProvider];
+
 export const api: Arg[] = [
     {
         key: "API.OpenWeather.URL",
@@ -150,6 +232,30 @@ export const api: Arg[] = [
         type: "string",
         placeholder: "123456789123456789abcdefghijklmnopqrstuv",
         description: "QWeather API token",
+    },
+    {
+        key: "API.IQAir.URL",
+        name: "[API] IQAir Request URL",
+        defaultValue: "https://api.airvisual.com/v2/nearest_city",
+        type: "string",
+        placeholder: "https://api.airvisual.com/v2/nearest_city",
+        description: "IQAir AirVisual API request URL",
+    },
+    {
+        key: "API.IQAir.Token",
+        name: "[API] IQAir Token",
+        defaultValue: "",
+        type: "string",
+        placeholder: "123456789123456789abcdefghijklmnopqrstuv",
+        description: "IQAir AirVisual API token",
+    },
+    {
+        key: "API.WAQI.Token",
+        name: "[API] WAQI Token",
+        defaultValue: "",
+        type: "string",
+        placeholder: "123456789123456789abcdefghijklmnopqrstuv",
+        description: "WAQI API token. Leave empty to let the script try the public nearest-station flow.",
     },
 ];
 
@@ -188,5 +294,5 @@ export const logLevel: Arg[] = [
 
 export default defineConfig({
     output,
-    args: [...weatherFull, ...nextHourFull, ...api, ...storage, ...logLevel],
+    args: [...weatherFull, ...nextHourFull, ...airQualityFull, ...api, ...storage, ...logLevel],
 });

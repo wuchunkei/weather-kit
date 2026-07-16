@@ -2,7 +2,7 @@ import { Console, fetch } from "@nsnanocat/util";
 import AirQuality from "../class/AirQuality.mjs";
 
 export default class IQAir {
-    constructor(parameters, token, url = "https://api.airvisual.com/v2/nearest_city") {
+    constructor(parameters, token, url, requestTimeout) {
         this.Name = "IQAir";
         this.Version = "1.0.0";
         Console.log(`🟧 ${this.Name} v${this.Version}`);
@@ -14,6 +14,7 @@ export default class IQAir {
         this.latitude = parameters.latitude;
         this.longitude = parameters.longitude;
         this.country = parameters.country;
+        this.requestTimeout = requestTimeout;
     }
 
     #currentAirQuality;
@@ -29,8 +30,9 @@ export default class IQAir {
 
     static Units = {
         ugm3: "MICROGRAMS_PER_CUBIC_METER",
-        "µg/m3": "MICROGRAMS_PER_CUBIC_METER",
-        "μg/m3": "MICROGRAMS_PER_CUBIC_METER",
+        "ug/m3": "MICROGRAMS_PER_CUBIC_METER",
+        "\u00b5g/m3": "MICROGRAMS_PER_CUBIC_METER",
+        "\u03bcg/m3": "MICROGRAMS_PER_CUBIC_METER",
         mgm3: "MILLIGRAMS_PER_CUBIC_METER",
         ppb: "PARTS_PER_BILLION",
         ppm: "PARTS_PER_MILLION",
@@ -45,11 +47,14 @@ export default class IQAir {
     }
 
     static #CreatePollutants(pollution, units) {
+        const { ugm3, mgm3, ppb, ppm } = AirQuality.Config.Units.WeatherKit;
         return Object.entries(IQAir.Pollutants)
             .map(([code, pollutantType]) => {
                 const amount = Number.parseFloat(pollution?.[code]?.conc);
                 const unit = IQAir.Units[units?.[code]];
                 if (!Number.isFinite(amount) || !unit) return;
+                if (unit === mgm3) return { amount: AirQuality.ConvertUnit(amount, mgm3, ugm3), pollutantType, units: ugm3 };
+                if (unit === ppm) return { amount: AirQuality.ConvertUnit(amount, ppm, ppb), pollutantType, units: ppb };
                 return { amount, pollutantType, units: unit };
             })
             .filter(Boolean);
@@ -136,7 +141,7 @@ export default class IQAir {
 
         let airQuality;
         try {
-            const body = await fetch({ url: url.toString(), headers: this.headers }).then(response => JSON.parse(response?.body ?? "{}"));
+            const body = await fetch({ url: url.toString(), headers: this.headers, timeout: this.requestTimeout }).then(response => JSON.parse(response?.body ?? "{}"));
             airQuality = IQAir.FromBody(body, this);
         } catch (error) {
             Console.warn("IQAir.CurrentAirQuality", error);

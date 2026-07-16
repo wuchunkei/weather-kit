@@ -1,17 +1,27 @@
-import { Console, Lodash as _, fetch } from "@nsnanocat/util";
-import database from "../function/database.mjs";
-import setENV from "../function/setENV.mjs";
+import { Console, fetch, Storage } from "@nsnanocat/util";
 import * as flatbuffers from "flatbuffers";
-import WeatherKit2 from "../class/WeatherKit2.mjs";
-import parseWeatherKitURL from "../function/parseWeatherKitURL.mjs";
+import AirQuality from "../class/AirQuality.mjs";
+import HKO from "../class/HKO.mjs";
+import IQAir from "../class/IQAir.mjs";
 import OpenWeather from "../class/OpenWeather.mjs";
 import QWeather from "../class/QWeather.mjs";
+import WAQI from "../class/WAQI.mjs";
 import Weather from "../class/Weather.mjs";
+import WeatherKit2 from "../class/WeatherKit2.mjs";
+import database from "../function/database.mjs";
+import parseWeatherKitURL from "../function/parseWeatherKitURL.mjs";
 import patchFlatBufferRootTableField from "../function/patchFlatBufferRootTableField.mjs";
-import HKO from "../class/HKO.mjs";
+import setENV from "../function/setENV.mjs";
 
 const ORIGINAL_COUNTRY_HEADER = "X-iRingo-Original-Country";
 const ORIGINAL_STOREFRONT_HEADER = "X-iRingo-Original-Store-Front";
+const AIR_QUALITY_CACHE_KEY = "iRingo.WeatherKit.RuntimeCaches.v2";
+const AIR_QUALITY_CACHE_TTL = 10 * 60 * 1000;
+const AIR_QUALITY_FAILURE_CACHE_TTL = 60 * 1000;
+const AIR_QUALITY_PROVIDERS = ["WeatherKit", "IQAir", "QWeather", "WAQI"];
+const AIR_QUALITY_POLLUTANTS_PROVIDERS = ["Auto", "IndexProvider", ...AIR_QUALITY_PROVIDERS];
+const AIR_QUALITY_POLLUTANT_CAPABLE_PROVIDERS = ["IQAir", "QWeather"];
+const AIR_QUALITY_SCALE_CACHE_BUSTER_VERSION = "3171";
 
 function getHeader(headers, name) {
     const lowerName = name.toLowerCase();
@@ -25,7 +35,7 @@ function setHeader(headers, name, value) {
 }
 
 function replaceLocaleCountry(url, country) {
-    url.pathname = url.pathname.replace(/^(\/api\/v\d+\/weather\/[^/]*?)(?:-[A-Z]{2})?(\/)/i, (match, prefix, suffix) => `${prefix}-${country}${suffix}`);
+    url.pathname = url.pathname.replace(/^(\/api\/v\d+\/weather\/[^/]*?)(?:-[A-Z]{2})?(\/)/i, (_match, prefix, suffix) => `${prefix}-${country}${suffix}`);
 }
 
 const WEATHER_ROOT_FIELD_IDS = {
@@ -66,8 +76,18 @@ function asUint8Array(bytes) {
     return new Uint8Array();
 }
 
-function cleanAppleFetchHeaders(headers = {}, country, storefront) {
-    const cleanedHeaders = { ...headers };
+function logNotificationChannelsResponse(body, headers) {
+    const text = JSON.stringify(body, null, 2);
+    const chunkSize = 12000;
+    Console.log(`severeWeatherNotificationChannels headers: ${JSON.stringify(headers ?? {})}`);
+    Console.log(`severeWeatherNotificationChannels body length: ${text.length}`);
+    for (let index = 0; index < text.length; index += chunkSize) {
+        Console.log(`severeWeatherNotificationChannels body[${index}-${Math.min(index + chunkSize, text.length)}]: ${text.slice(index, index + chunkSize)}`);
+    }
+}
+
+function cleanAppleFetchHeaders(headers, country, storefront) {
+    const cleanedHeaders = { ...(headers ?? {}) };
     Object.keys(cleanedHeaders).forEach(key => {
         switch (key.toLowerCase()) {
             case "host":
@@ -142,7 +162,7 @@ async function FillLocalizedWeatherAlerts($request, url, body, parameters, Confi
 function shouldPatchInjectedDataSet(dataSet, Settings, country) {
     switch (dataSet) {
         case "airQuality":
-            return false;
+            return (getAirQualityProvider(Settings) !== "WeatherKit" || getAirQualityStandard(Settings) !== "Provider") && isAirQualityReplaceEnabled(Settings, country);
         case "currentWeather":
         case "forecastDaily":
         case "forecastHourly":
@@ -169,7 +189,7 @@ export async function Response($request, $response) {
      * Settings.
      * @type {{Settings: import('../types').Settings}}
      */
-    const { Settings, Caches, Configs } = setENV("iRingo", "WeatherKit", database);
+    const { Settings, Configs } = setENV("iRingo", "WeatherKit", database);
     Console.logLevel = Settings.LogLevel;
     // Create an empty response body placeholder.
     let body = {};
@@ -202,7 +222,9 @@ export async function Response($request, $response) {
             switch (url.hostname) {
                 case "weatherkit.apple.com":
                     // Route by path.
-                    if (/^\/api\/v[123]\/availability\//.test(url.pathname)) {
+                    if (/^\/api\/v1\/severeWeatherNotificationChannels\/global$/i.test(url.pathname)) {
+                        logNotificationChannelsResponse(body, $response.headers);
+                    } else if (/^\/api\/v[123]\/availability\//.test(url.pathname)) {
                         const version = url.pathname.match(/^\/api\/(?<version>v[123])\/availability\//)?.groups?.version;
                         body = Configs?.Availability?.[version] ?? Configs?.Availability?.v2;
                     }
@@ -231,43 +253,41 @@ export async function Response($request, $response) {
                                 const parameters = parseWeatherKitURL(url);
                                 parameters.country = getHeader($request.headers, ORIGINAL_COUNTRY_HEADER) ?? parameters.country;
                                 const changedDataSets = new Set();
-                                const enviroments = {
-                                    openWeather: new OpenWeather(parameters, Settings?.API?.OpenWeather?.Token, Settings?.API?.OpenWeather?.URL),
-                                    qWeather: new QWeather(parameters, Settings?.API?.QWeather?.Token, Settings?.API?.QWeather?.Host),
-                                    country: parameters.country,
-                                };
+                                const enviroments = createProviderEnviroments(parameters, Settings);
 
-                                await Promise.all(
-                                    parameters.dataSets.map(async dataSet => {
-                                        switch (dataSet) {
-                                            case "airQuality": {
-                                                break;
-                                            }
-                                            case "currentWeather": {
-                                                body.currentWeather = await InjectCurrentWeather(body.currentWeather, Settings, enviroments);
-                                                if (shouldPatchInjectedDataSet(dataSet, Settings, enviroments.country)) changedDataSets.add(dataSet);
-                                                break;
-                                            }
-                                            case "forecastDaily": {
-                                                body.forecastDaily = await InjectForecastDaily(body.forecastDaily, Settings, enviroments);
-                                                if (shouldPatchInjectedDataSet(dataSet, Settings, enviroments.country)) changedDataSets.add(dataSet);
-                                                break;
-                                            }
-                                            case "forecastHourly": {
-                                                body.forecastHourly = await InjectForecastHourly(body.forecastHourly, Settings, enviroments);
-                                                if (shouldPatchInjectedDataSet(dataSet, Settings, enviroments.country)) changedDataSets.add(dataSet);
-                                                break;
-                                            }
-                                            case "forecastNextHour": {
-                                                body.forecastNextHour = await InjectForecastNextHour(body.forecastNextHour, Settings, enviroments);
-                                                if (shouldPatchInjectedDataSet(dataSet, Settings, enviroments.country)) changedDataSets.add(dataSet);
-                                                break;
-                                            }
-                                            default:
-                                                break;
+                                for (const dataSet of parameters.dataSets) {
+                                    if (!shouldPatchInjectedDataSet(dataSet, Settings, enviroments.country)) continue;
+
+                                    switch (dataSet) {
+                                        case "airQuality": {
+                                            body.airQuality = await InjectAirQuality(body.airQuality, Settings, enviroments);
+                                            changedDataSets.add(dataSet);
+                                            break;
                                         }
-                                    }),
-                                );
+                                        case "currentWeather": {
+                                            body.currentWeather = await InjectCurrentWeather(body.currentWeather, Settings, enviroments);
+                                            changedDataSets.add(dataSet);
+                                            break;
+                                        }
+                                        case "forecastDaily": {
+                                            body.forecastDaily = await InjectForecastDaily(body.forecastDaily, Settings, enviroments);
+                                            changedDataSets.add(dataSet);
+                                            break;
+                                        }
+                                        case "forecastHourly": {
+                                            body.forecastHourly = await InjectForecastHourly(body.forecastHourly, Settings, enviroments);
+                                            changedDataSets.add(dataSet);
+                                            break;
+                                        }
+                                        case "forecastNextHour": {
+                                            body.forecastNextHour = await InjectForecastNextHour(body.forecastNextHour, Settings, enviroments);
+                                            changedDataSets.add(dataSet);
+                                            break;
+                                        }
+                                        default:
+                                            break;
+                                    }
+                                }
                                 if (await FillLocalizedWeatherAlerts($request, url, body, parameters, Configs)) changedDataSets.add("weatherAlerts");
                                 try {
                                     rawBody = patchWeatherRootFields(rawBody, body, [...changedDataSets]);
@@ -434,7 +454,7 @@ async function InjectForecastNextHour(forecastNextHour, Settings, enviroments) {
             break;
         case "OpenWeather": {
             newForecastNextHour = await enviroments.openWeather.Minutely();
-            if (!hasAvailableProviderData(newForecastNextHour)) newForecastNextHour = await FetchOpenWeatherFallback("Minutely", Settings?.NextHour?.Fallback?.Provider, enviroments, "InjectForecastNextHour");
+            if (!hasUsableForecastNextHour(newForecastNextHour)) newForecastNextHour = await FetchOpenWeatherFallback("Minutely", Settings?.NextHour?.Fallback?.Provider, enviroments, "InjectForecastNextHour");
             break;
         }
         case "QWeather": {
@@ -445,7 +465,7 @@ async function InjectForecastNextHour(forecastNextHour, Settings, enviroments) {
             break;
         }
     }
-    if (newForecastNextHour?.metadata) {
+    if (hasUsableForecastNextHour(newForecastNextHour)) {
         newForecastNextHour.metadata = { ...forecastNextHour?.metadata, ...newForecastNextHour.metadata };
         forecastNextHour = { ...forecastNextHour, ...newForecastNextHour };
     }
@@ -453,9 +473,56 @@ async function InjectForecastNextHour(forecastNextHour, Settings, enviroments) {
     return forecastNextHour;
 }
 
+/**
+ * Inject current air-quality data using the configured provider and fallback chain.
+ * @param {any} airQuality - Original WeatherKit air-quality object.
+ * @param {import('../types').Settings} Settings - Settings object.
+ * @param {any} enviroments - Provider instances and request context.
+ * @returns {Promise<any>} Air-quality object after replacement.
+ */
+async function InjectAirQuality(airQuality, Settings, enviroments) {
+    Console.info("☑️ InjectAirQuality");
+    if (!isAirQualityReplaceEnabled(Settings, enviroments.country)) {
+        Console.warn("InjectAirQuality", `Unreplaced country: ${enviroments.country}`);
+        Console.info("✅ InjectAirQuality");
+        return airQuality;
+    }
+
+    const provider = getAirQualityProvider(Settings);
+    if (provider === "WeatherKit") {
+        Console.info("✅ InjectAirQuality");
+        return refreshAirQualityScaleVersion(ApplyAirQualityStandard(AirQuality.FixPollutantsUnits(airQuality), Settings));
+    }
+
+    const originalAirQuality = normalizeAirQualityData(AirQuality.FixPollutantsUnits(airQuality));
+    const injectedAirQuality = withFallbackPollutants(ApplyAirQualityStandard(await FetchAirQualityWithFallback(provider, getAirQualityFallbackProviders(Settings, provider), enviroments, Settings, originalAirQuality), Settings), originalAirQuality, getAirQualityPollutantsProvider(Settings) === "Auto");
+    if (!hasAvailableProviderData(injectedAirQuality)) {
+        Console.warn("InjectAirQuality", "All configured air-quality providers are unavailable");
+        Console.info("✅ InjectAirQuality");
+        return refreshAirQualityScaleVersion(originalAirQuality);
+    }
+
+    const { providerLogo: _providerLogo, ...metadata } = {
+        ...(airQuality?.metadata ?? {}),
+        ...(injectedAirQuality.metadata ?? {}),
+    };
+
+    const previousDayComparison = airQuality?.previousDayComparison ?? injectedAirQuality.previousDayComparison ?? AirQuality.Config.CompareCategoryIndexes.UNKNOWN;
+    const patchedAirQuality = {
+        ...airQuality,
+        ...injectedAirQuality,
+        metadata,
+        previousDayComparison,
+    };
+
+    Console.debug(`airQuality: ${JSON.stringify(patchedAirQuality, null, 2)}`);
+    Console.info("✅ InjectAirQuality");
+    return refreshAirQualityScaleVersion(patchedAirQuality);
+}
+
 function isWeatherReplaceEnabled(Settings, country) {
     return (Settings?.Weather?.Replace ?? []).some(rule => {
-        if (!rule) return false;
+        if (!isEnabledReplaceRule(rule)) return false;
         if (rule === country) return true;
         try {
             return new RegExp(rule).test(country);
@@ -465,8 +532,231 @@ function isWeatherReplaceEnabled(Settings, country) {
     });
 }
 
+function isAirQualityReplaceEnabled(Settings, country) {
+    const rules = Settings?.AirQuality?.Replace?.length ? Settings.AirQuality.Replace : (Settings?.Weather?.Replace ?? []);
+    return rules.some(rule => {
+        if (!isEnabledReplaceRule(rule)) return false;
+        if (rule === country) return true;
+        try {
+            return new RegExp(rule).test(country);
+        } catch {
+            return false;
+        }
+    });
+}
+
+function isEnabledReplaceRule(rule) {
+    const value = `${rule ?? ""}`.trim().toLowerCase();
+    return !!value && !["off", "disabled", "disable", "none", "false", "0"].includes(value);
+}
+
 function hasAvailableProviderData(data) {
     return !!(data?.metadata && !data.metadata.temporarilyUnavailable);
+}
+
+function hasUsableForecastNextHour(data) {
+    if (!hasAvailableProviderData(data) || !Array.isArray(data?.minutes) || data.minutes.length === 0) return false;
+    return data.minutes.some(minute => Number.isFinite(Number(minute?.startTime)) && Number.isFinite(Number(minute?.precipitationIntensity)));
+}
+
+function getValidPollutants(data) {
+    const validUnits = new Set(Object.values(AirQuality.Config.Units.WeatherKit));
+    return (Array.isArray(data?.pollutants) ? data.pollutants : [])
+        .filter(pollutant => {
+            const amount = Number(pollutant?.amount);
+            return pollutant?.pollutantType && pollutant.pollutantType !== "NOT_AVAILABLE" && Number.isFinite(amount) && validUnits.has(pollutant?.units);
+        })
+        .map(pollutant => ({ ...pollutant, amount: Number(pollutant.amount) }));
+}
+
+function normalizeAirQualityData(data) {
+    if (!data) return data;
+    return { ...data, pollutants: getValidPollutants(data) };
+}
+
+function hasPollutants(data) {
+    return getValidPollutants(data).length > 0;
+}
+
+function refreshAirQualityScaleVersion(airQuality) {
+    const scaleName = `${airQuality?.scale ?? ""}`.split(".")[0];
+    if (!["EPA_NowCast", "HJ6332012", "EU_EAQI"].includes(scaleName)) return airQuality;
+    return { ...airQuality, scale: `${scaleName}.${AIR_QUALITY_SCALE_CACHE_BUSTER_VERSION}` };
+}
+
+function withFallbackPollutants(airQuality, fallbackAirQuality, enabled = true) {
+    if (!enabled || !airQuality || hasPollutants(airQuality) || !hasPollutants(fallbackAirQuality)) return airQuality;
+
+    return {
+        ...airQuality,
+        metadata: {
+            ...airQuality.metadata,
+            providerName: [airQuality.metadata?.providerName, `Pollutants: ${fallbackAirQuality.metadata?.providerName}`].filter(Boolean).join("\n"),
+        },
+        pollutants: getValidPollutants(fallbackAirQuality),
+    };
+}
+
+function getAirQualityProviderValue(provider, fallback = "WeatherKit") {
+    return AIR_QUALITY_PROVIDERS.includes(provider) ? provider : fallback;
+}
+
+function getAirQualityProvider(Settings) {
+    return getAirQualityProviderValue(Settings?.AirQuality?.Provider ?? Settings?.AirQuality?.Current?.Index?.Provider, "WeatherKit");
+}
+
+function getAirQualityPollutantsProvider(Settings) {
+    const provider = Settings?.AirQuality?.Pollutants?.Provider ?? Settings?.AirQuality?.Current?.Pollutants?.Provider ?? "Auto";
+    return AIR_QUALITY_POLLUTANTS_PROVIDERS.includes(provider) ? provider : "Auto";
+}
+
+function getAirQualityStandard(Settings) {
+    const standard = Settings?.AirQuality?.Standard ?? Settings?.AirQuality?.Scale?.Mode ?? "Provider";
+    return ["Provider", "US", "CN"].includes(standard) ? standard : "Provider";
+}
+
+function getAirQualityRequestTimeout(Settings) {
+    const timeout = Number.parseInt(Settings?.AirQuality?.RequestTimeout ?? 3000, 10);
+    if (!Number.isFinite(timeout) || timeout <= 0) return 3000;
+    return Math.min(Math.max(timeout, 500), 5000);
+}
+
+function ApplyAirQualityStandard(airQuality, Settings) {
+    const standard = getAirQualityStandard(Settings);
+    if (standard === "Provider") return normalizeAirQualityData(airQuality);
+
+    const algorithm = standard === "CN" ? "WAQI_InstantCast_CN" : "WAQI_InstantCast_US";
+    const label = standard === "CN" ? "China AQI (HJ 633-2012)" : "US AQI (EPA NowCast)";
+    const fixedAirQuality = normalizeAirQualityData(AirQuality.FixPollutantsUnits(airQuality));
+
+    if (!hasPollutants(fixedAirQuality)) {
+        Console.warn("ApplyAirQualityStandard", `No pollutants available, keep provider AQI for ${label}`);
+        return fixedAirQuality;
+    }
+
+    const calculatedAirQuality = AirQuality.Pollutants2AQI(fixedAirQuality, Settings, {
+        algorithm,
+        allowOverRange: false,
+        forcePrimaryPollutant: true,
+    });
+
+    if (!hasAvailableProviderData(calculatedAirQuality) || !Number.isFinite(Number(calculatedAirQuality.index))) {
+        Console.warn("ApplyAirQualityStandard", `Unable to recalculate AQI for ${label}`);
+        return fixedAirQuality;
+    }
+
+    return {
+        ...fixedAirQuality,
+        ...calculatedAirQuality,
+        metadata: {
+            ...fixedAirQuality.metadata,
+            providerName: [fixedAirQuality.metadata?.providerName, `AQI Standard: ${label}`].filter(Boolean).join("\n"),
+            temporarilyUnavailable: false,
+        },
+        previousDayComparison: fixedAirQuality.previousDayComparison ?? AirQuality.Config.CompareCategoryIndexes.UNKNOWN,
+    };
+}
+
+function getAirQualityFallbackProviders(Settings, provider) {
+    const configuredProviders = Settings?.AirQuality?.Fallback?.Provider ?? (provider === "IQAir" ? ["QWeather", "WAQI"] : ["WAQI"]);
+    const fallbackProviders = (Array.isArray(configuredProviders) ? configuredProviders : [configuredProviders]).filter(item => item && item !== provider && item !== "WeatherKit");
+    return fallbackProviders.length ? fallbackProviders : provider === "IQAir" ? ["QWeather", "WAQI"] : ["WAQI"];
+}
+
+function uniqueProviders(providers = []) {
+    return providers.filter((provider, index, array) => provider && AIR_QUALITY_PROVIDERS.includes(provider) && array.indexOf(provider) === index);
+}
+
+function formatCoordinate(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(3) : `${value ?? ""}`;
+}
+
+function getAirQualityCacheKey(provider, enviroments) {
+    return [provider, enviroments.country ?? "", formatCoordinate(enviroments.latitude), formatCoordinate(enviroments.longitude)].join(":");
+}
+
+function getAirQualityCacheStore() {
+    const store = Storage.getItem(AIR_QUALITY_CACHE_KEY, {});
+    return store && typeof store === "object" && !Array.isArray(store) ? store : {};
+}
+
+function readCachedAirQuality(provider, enviroments) {
+    const store = getAirQualityCacheStore();
+    const key = getAirQualityCacheKey(provider, enviroments);
+    const cached = store?.[key];
+    if (!cached) return undefined;
+
+    if (Number(cached.expiresAt) <= Date.now()) {
+        delete store[key];
+        Storage.setItem(AIR_QUALITY_CACHE_KEY, store);
+        return undefined;
+    }
+
+    Console.info("FetchAirQualityProvider", `${provider} cache hit`);
+    return cached.airQuality;
+}
+
+function writeCachedAirQuality(provider, enviroments, airQuality) {
+    const store = getAirQualityCacheStore();
+    const key = getAirQualityCacheKey(provider, enviroments);
+    const ttl = hasAvailableProviderData(airQuality) ? AIR_QUALITY_CACHE_TTL : AIR_QUALITY_FAILURE_CACHE_TTL;
+    store[key] = {
+        expiresAt: Date.now() + ttl,
+        airQuality,
+    };
+    Storage.setItem(AIR_QUALITY_CACHE_KEY, store);
+}
+
+function unavailableAirQuality(provider, enviroments, reason = "unavailable") {
+    const timeStamp = (Date.now() / 1000) | 0;
+    return {
+        metadata: {
+            expireTime: timeStamp + 60,
+            language: `${enviroments.language ?? "en"}-${enviroments.country ?? "US"}`,
+            latitude: enviroments.latitude,
+            longitude: enviroments.longitude,
+            providerName: `${provider}\n${reason}`,
+            readTime: timeStamp,
+            reportedTime: timeStamp,
+            temporarilyUnavailable: true,
+            sourceType: "STATION",
+        },
+        pollutants: [],
+        previousDayComparison: AirQuality.Config.CompareCategoryIndexes.UNKNOWN,
+    };
+}
+
+function createProviderEnviroments(parameters, Settings) {
+    const enviroments = { country: parameters.country, language: parameters.language, latitude: parameters.latitude, longitude: parameters.longitude };
+    const airQualityRequestTimeout = getAirQualityRequestTimeout(Settings);
+    Object.defineProperties(enviroments, {
+        openWeather: {
+            get() {
+                if (!this._openWeather) this._openWeather = new OpenWeather(parameters, Settings?.API?.OpenWeather?.Token, Settings?.API?.OpenWeather?.URL);
+                return this._openWeather;
+            },
+        },
+        qWeather: {
+            get() {
+                if (!this._qWeather) this._qWeather = new QWeather(parameters, Settings?.API?.QWeather?.Token, Settings?.API?.QWeather?.Host, airQualityRequestTimeout);
+                return this._qWeather;
+            },
+        },
+        waqi: {
+            get() {
+                if (!this._waqi) this._waqi = new WAQI(parameters, Settings?.API?.WAQI?.Token, airQualityRequestTimeout);
+                return this._waqi;
+            },
+        },
+        iqAir: {
+            get() {
+                if (!this._iqAir) this._iqAir = new IQAir(parameters, Settings?.API?.IQAir?.Token, Settings?.API?.IQAir?.URL, airQualityRequestTimeout);
+                return this._iqAir;
+            },
+        },
+    });
+    return enviroments;
 }
 
 async function FetchProviderData(method, provider, enviroments) {
@@ -479,6 +769,120 @@ async function FetchProviderData(method, provider, enviroments) {
         default:
             return undefined;
     }
+}
+
+async function FetchAirQualityProvider(provider, enviroments, Settings) {
+    if (provider === "WeatherKit") return undefined;
+
+    const cachedAirQuality = readCachedAirQuality(provider, enviroments);
+    if (cachedAirQuality) return cachedAirQuality;
+
+    const timeout = getAirQualityRequestTimeout(Settings);
+    let timer;
+    try {
+        const airQuality = await Promise.race([
+            (async () => {
+                switch (provider) {
+                    case "IQAir":
+                        return await enviroments.iqAir.CurrentAirQuality();
+                    case "QWeather":
+                        return await enviroments.qWeather.CurrentAirQuality();
+                    case "WAQI":
+                        return await FetchWAQIAirQuality(enviroments);
+                    case "WeatherKit":
+                    default:
+                        return undefined;
+                }
+            })().catch(error => {
+                Console.warn("FetchAirQualityProvider", `${provider} failed: ${error}`);
+                return unavailableAirQuality(provider, enviroments, "request_failed");
+            }),
+            new Promise(resolve => {
+                timer = setTimeout(() => {
+                    Console.warn("FetchAirQualityProvider", `${provider} timed out after ${timeout}ms`);
+                    resolve(unavailableAirQuality(provider, enviroments, "timeout"));
+                }, timeout);
+            }),
+        ]);
+        const normalizedAirQuality = normalizeAirQualityData(airQuality);
+        writeCachedAirQuality(provider, enviroments, normalizedAirQuality);
+        return normalizedAirQuality;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+async function FetchAirQualityWithFallback(provider, fallbackProviders, enviroments, Settings, originalAirQuality) {
+    const providers = uniqueProviders([provider, ...fallbackProviders]);
+    const pollutantsProvider = getAirQualityPollutantsProvider(Settings);
+    Console.info("☑️ FetchAirQualityWithFallback", `provider: ${provider}`, `fallback: ${fallbackProviders.join(",")}`, `pollutantsProvider: ${pollutantsProvider}`, `timeout: ${getAirQualityRequestTimeout(Settings)}ms`);
+    const attempts = [];
+
+    for (const currentProvider of providers) {
+        const airQuality = await FetchAirQualityProvider(currentProvider, enviroments, Settings);
+        attempts.push({ provider: currentProvider, airQuality });
+        if (hasAvailableProviderData(airQuality) && Number.isFinite(Number(airQuality.index))) break;
+        Console.warn("FetchAirQualityWithFallback", `${currentProvider} unavailable, trying next provider`);
+    }
+
+    const indexAttempt = attempts.find(({ airQuality }) => hasAvailableProviderData(airQuality) && Number.isFinite(Number(airQuality.index)));
+    if (!indexAttempt) {
+        Console.info("✅ FetchAirQualityWithFallback");
+        return attempts.find(({ airQuality }) => airQuality?.metadata)?.airQuality;
+    }
+
+    let result = normalizeAirQualityData(indexAttempt.airQuality);
+    let pollutantAttempt = hasPollutants(result) ? indexAttempt : undefined;
+
+    if (!pollutantAttempt && pollutantsProvider === "WeatherKit" && hasPollutants(originalAirQuality)) {
+        pollutantAttempt = { provider: "WeatherKit", airQuality: originalAirQuality };
+    }
+
+    if (!pollutantAttempt && !["Auto", "IndexProvider", "WeatherKit"].includes(pollutantsProvider)) {
+        const airQuality = attempts.find(attempt => attempt.provider === pollutantsProvider)?.airQuality ?? (await FetchAirQualityProvider(pollutantsProvider, enviroments, Settings));
+        if (hasAvailableProviderData(airQuality) && hasPollutants(airQuality)) pollutantAttempt = { provider: pollutantsProvider, airQuality };
+    }
+
+    if (!pollutantAttempt && pollutantsProvider === "Auto" && hasPollutants(originalAirQuality)) {
+        pollutantAttempt = { provider: "WeatherKit", airQuality: originalAirQuality };
+    }
+
+    if (!pollutantAttempt && pollutantsProvider === "Auto") {
+        for (const currentProvider of providers.filter(provider => AIR_QUALITY_POLLUTANT_CAPABLE_PROVIDERS.includes(provider) && !attempts.some(attempt => attempt.provider === provider))) {
+            const airQuality = await FetchAirQualityProvider(currentProvider, enviroments, Settings);
+            Console.info("FetchAirQualityWithFallback", `${currentProvider} pollutant count: ${getValidPollutants(airQuality).length}`);
+            if (hasAvailableProviderData(airQuality) && hasPollutants(airQuality)) {
+                pollutantAttempt = { provider: currentProvider, airQuality };
+                break;
+            }
+        }
+        if (!pollutantAttempt) {
+            pollutantAttempt = attempts.find(({ provider, airQuality }) => AIR_QUALITY_POLLUTANT_CAPABLE_PROVIDERS.includes(provider) && hasAvailableProviderData(airQuality) && hasPollutants(airQuality));
+        }
+    }
+
+    if (!pollutantAttempt) Console.warn("FetchAirQualityWithFallback", "No pollutant source available for current Auto configuration");
+
+    if (pollutantAttempt && pollutantAttempt.provider !== indexAttempt.provider) {
+        const pollutants = getValidPollutants(pollutantAttempt.airQuality);
+        result = {
+            ...result,
+            metadata: {
+                ...result.metadata,
+                providerName: [result.metadata?.providerName, `Pollutants: ${pollutantAttempt.airQuality.metadata?.providerName}`].filter(Boolean).join("\n"),
+            },
+            pollutants,
+        };
+    }
+
+    Console.info("✅ FetchAirQualityWithFallback", `indexProvider: ${indexAttempt.provider}`, `pollutantsProvider: ${pollutantAttempt?.provider ?? indexAttempt.provider}`);
+    return result;
+}
+
+async function FetchWAQIAirQuality(enviroments) {
+    if (enviroments.waqi.token) return await enviroments.waqi.AQI2();
+
+    return await enviroments.waqi.Nearest();
 }
 
 async function FetchOpenWeatherFallback(method, fallbackProvider, enviroments, context) {

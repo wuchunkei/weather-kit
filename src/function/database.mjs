@@ -2,9 +2,15 @@ export default {
     WeatherKit: {
         Settings: {
             DataSets: ["airQuality", "currentWeather", "forecastDaily", "forecastHourly", "forecastNextHour", "locationInfo", "news", "historicalComparisons", "weatherAlerts", "weatherChanges"],
-            Weather: { Replace: ["CN"], Provider: "WeatherKit", Fallback: { Provider: "WeatherKit" } },
+            Weather: { Replace: ["OFF"], Provider: "WeatherKit", Fallback: { Provider: "WeatherKit" } },
             NextHour: { Provider: "WeatherKit", Fallback: { Provider: "WeatherKit" } },
-            API: { QWeather: { Token: null, Host: "devapi.qweather.com" }, OpenWeather: { Token: null, URL: "https://api.openweathermap.org/data/4.0/onecall" } },
+            AirQuality: { Replace: ["CN"], Provider: "WeatherKit", Pollutants: { Provider: "Auto" }, Standard: "Provider", RequestTimeout: 3000, Fallback: { Provider: ["QWeather", "WAQI"] } },
+            API: {
+                WAQI: { Token: null },
+                IQAir: { Token: null, URL: "https://api.airvisual.com/v2/nearest_city" },
+                QWeather: { Token: null, Host: "devapi.qweather.com" },
+                OpenWeather: { Token: null, URL: "https://api.openweathermap.org/data/4.0/onecall" },
+            },
         },
         Configs: {
             Availability: {
