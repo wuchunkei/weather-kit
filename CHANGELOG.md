@@ -6,6 +6,9 @@
   * Aligned OpenWeather rain condition labels with measured precipitation intensity so low-rate rain is not shown as moderate rain only because of the provider weather code.
   * Fixed next-hour precipitation chart scaling so visible light rain is not flattened below the Weather app's light-rain band, and made next-hour rain/snow summary matching case-insensitive.
   * Reduced QWeather injected weather data expiry times and fixed reported-time handling so refreshed provider data can be picked up sooner.
+  * Fixed AQI replacement scope parsing when client settings provide a single string value such as `CN` or `.*`.
+  * Improved forced US/CN AQI standard fallback by continuing to pollutant-capable providers when the selected AQI source returns only an index.
+  * Added a QWeather AQI fallback to `v7/air/now` when the newer `airquality/v1` current endpoint is unavailable.
 
 ## 3.1.7
 

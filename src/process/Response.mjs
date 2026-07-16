@@ -521,7 +521,7 @@ async function InjectAirQuality(airQuality, Settings, enviroments) {
 }
 
 function isWeatherReplaceEnabled(Settings, country) {
-    return (Settings?.Weather?.Replace ?? []).some(rule => {
+    return normalizeList(Settings?.Weather?.Replace).some(rule => {
         if (!isEnabledReplaceRule(rule)) return false;
         if (rule === country) return true;
         try {
@@ -533,7 +533,8 @@ function isWeatherReplaceEnabled(Settings, country) {
 }
 
 function isAirQualityReplaceEnabled(Settings, country) {
-    const rules = Settings?.AirQuality?.Replace?.length ? Settings.AirQuality.Replace : (Settings?.Weather?.Replace ?? []);
+    const airQualityRules = normalizeList(Settings?.AirQuality?.Replace);
+    const rules = airQualityRules.length ? airQualityRules : normalizeList(Settings?.Weather?.Replace);
     return rules.some(rule => {
         if (!isEnabledReplaceRule(rule)) return false;
         if (rule === country) return true;
@@ -543,6 +544,15 @@ function isAirQualityReplaceEnabled(Settings, country) {
             return false;
         }
     });
+}
+
+function normalizeList(value) {
+    if (Array.isArray(value)) return value;
+    if (value === undefined || value === null) return [];
+    return `${value}`
+        .split(",")
+        .map(item => item.trim())
+        .filter(Boolean);
 }
 
 function isEnabledReplaceRule(rule) {
@@ -658,9 +668,21 @@ function ApplyAirQualityStandard(airQuality, Settings) {
 }
 
 function getAirQualityFallbackProviders(Settings, provider) {
-    const configuredProviders = Settings?.AirQuality?.Fallback?.Provider ?? (provider === "IQAir" ? ["QWeather", "WAQI"] : ["WAQI"]);
-    const fallbackProviders = (Array.isArray(configuredProviders) ? configuredProviders : [configuredProviders]).filter(item => item && item !== provider && item !== "WeatherKit");
-    return fallbackProviders.length ? fallbackProviders : provider === "IQAir" ? ["QWeather", "WAQI"] : ["WAQI"];
+    const configuredProviders = Settings?.AirQuality?.Fallback?.Provider ?? getDefaultAirQualityFallbackProviders(provider);
+    const fallbackProviders = normalizeList(configuredProviders).filter(item => item && item !== provider && item !== "WeatherKit");
+    return fallbackProviders.length ? fallbackProviders : getDefaultAirQualityFallbackProviders(provider);
+}
+
+function getDefaultAirQualityFallbackProviders(provider) {
+    switch (provider) {
+        case "IQAir":
+            return ["QWeather", "WAQI"];
+        case "WAQI":
+            return ["QWeather"];
+        case "QWeather":
+        default:
+            return ["WAQI"];
+    }
 }
 
 function uniqueProviders(providers = []) {
@@ -815,13 +837,19 @@ async function FetchAirQualityProvider(provider, enviroments, Settings) {
 async function FetchAirQualityWithFallback(provider, fallbackProviders, enviroments, Settings, originalAirQuality) {
     const providers = uniqueProviders([provider, ...fallbackProviders]);
     const pollutantsProvider = getAirQualityPollutantsProvider(Settings);
+    const needsCalculatedStandard = getAirQualityStandard(Settings) !== "Provider";
+    const canUseOriginalPollutants = ["Auto", "WeatherKit"].includes(pollutantsProvider) && hasPollutants(originalAirQuality);
     Console.info("☑️ FetchAirQualityWithFallback", `provider: ${provider}`, `fallback: ${fallbackProviders.join(",")}`, `pollutantsProvider: ${pollutantsProvider}`, `timeout: ${getAirQualityRequestTimeout(Settings)}ms`);
     const attempts = [];
 
     for (const currentProvider of providers) {
         const airQuality = await FetchAirQualityProvider(currentProvider, enviroments, Settings);
         attempts.push({ provider: currentProvider, airQuality });
-        if (hasAvailableProviderData(airQuality) && Number.isFinite(Number(airQuality.index))) break;
+        if (hasAvailableProviderData(airQuality) && Number.isFinite(Number(airQuality.index))) {
+            if (!needsCalculatedStandard || pollutantsProvider === "IndexProvider" || hasPollutants(airQuality) || canUseOriginalPollutants) break;
+            Console.warn("FetchAirQualityWithFallback", `${currentProvider} has AQI but no pollutants for ${getAirQualityStandard(Settings)} standard, trying next provider`);
+            continue;
+        }
         Console.warn("FetchAirQualityWithFallback", `${currentProvider} unavailable, trying next provider`);
     }
 

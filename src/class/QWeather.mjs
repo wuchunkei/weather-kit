@@ -268,6 +268,7 @@ export default class QWeather {
         const request = {
             url: `${this.endpoint}/v7/air/now?location=${this.longitude},${this.latitude}`,
             headers: this.headers,
+            timeout: this.airQualityTimeout,
         };
         let airQuality;
         try {
@@ -868,6 +869,12 @@ export default class QWeather {
         Console.info("☑️ CurrentAirQuality");
         const airQualityCurrent = await this.#AirQualityCurrent();
         if (!Array.isArray(airQualityCurrent.pollutants)) {
+            Console.warn("CurrentAirQuality", "QWeather airquality/v1 unavailable, trying v7/air/now");
+            const legacyAirQuality = await this.AirNow();
+            if (legacyAirQuality?.metadata && !legacyAirQuality.metadata.temporarilyUnavailable && Number.isFinite(Number(legacyAirQuality.index))) {
+                Console.info("✅ CurrentAirQuality", "Using QWeather v7/air/now fallback");
+                return legacyAirQuality;
+            }
             Console.error("AirQuality", "Failed to get current air quality data.");
             return {
                 metadata: this.#Metadata(
