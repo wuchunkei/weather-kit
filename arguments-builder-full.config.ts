@@ -259,6 +259,8 @@ export const api: Arg[] = [
     },
 ];
 
+export const precipitationApi = api.filter(({ key }) => key.startsWith("API.OpenWeather.") || key.startsWith("API.QWeather."));
+
 export const storage: Arg[] = [
     {
         key: "Storage",
@@ -294,5 +296,5 @@ export const logLevel: Arg[] = [
 
 export default defineConfig({
     output,
-    args: [...weatherFull, ...nextHourFull, ...airQualityFull, ...api, ...storage, ...logLevel],
+    args: [...nextHourFull, ...precipitationApi, ...storage, ...logLevel],
 });

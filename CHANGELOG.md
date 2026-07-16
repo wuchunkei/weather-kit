@@ -1,3 +1,10 @@
+## 3.1.8 (Precipitation)
+
+### Features
+  * Added a Next-Hour Precipitation only build with OpenWeather and QWeather provider settings.
+  * Removed Weather replacement and AQI replacement configuration from the published module assets.
+  * Restricted response patching to `forecastNextHour` so weather, alerts, and air-quality data remain unchanged.
+
 ## 3.1.8
 
 ### Bug Fixes
