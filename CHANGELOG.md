@@ -11,6 +11,7 @@
   * Added a QWeather AQI fallback to `v7/air/now` when the newer `airquality/v1` current endpoint is unavailable.
   * Fixed mixed-case WeatherKit country headers so both `GeoCountryCode` and `geocountrycode` are virtualized consistently for next-hour precipitation in regions such as Hong Kong.
   * Fixed generated Stash/Egern YAML script arguments so full-version provider settings are passed to request and response scripts instead of falling back to defaults.
+  * Preferred QWeather's `us-epa`/`us-epa-nc` AQI index when `AirQuality.Standard` is set to `US`, preventing the display from falling back to the China AQI scale when QWeather returns multiple scales.
 
 ## 3.1.7
 

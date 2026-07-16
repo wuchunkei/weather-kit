@@ -808,7 +808,7 @@ async function FetchAirQualityProvider(provider, enviroments, Settings) {
                     case "IQAir":
                         return await enviroments.iqAir.CurrentAirQuality();
                     case "QWeather":
-                        return await enviroments.qWeather.CurrentAirQuality();
+                        return await enviroments.qWeather.CurrentAirQuality(true, getAirQualityStandard(Settings));
                     case "WAQI":
                         return await FetchWAQIAirQuality(enviroments);
                     case "WeatherKit":

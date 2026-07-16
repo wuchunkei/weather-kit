@@ -818,7 +818,7 @@ export default class QWeather {
         return pollutants;
     }
 
-    async CurrentAirQuality(forcePrimaryPollutant = true) {
+    async CurrentAirQuality(forcePrimaryPollutant = true, preferredStandard = "Provider") {
         // Availability check: this provider does not support the current country or region.
         if (!this.#Config.Availability.AirQuality.includes(this.country)) {
             Console.warn("CurrentAirQuality", `Unsupported country: ${this.country}`);
@@ -830,9 +830,23 @@ export default class QWeather {
         }
 
         const findSupportedIndex = indexes => {
-            Console.info("☑️ findSupportedIndex");
+            Console.info("☑️ findSupportedIndex", `preferredStandard: ${preferredStandard}`);
 
             const supportedCodes = ["cn-mee", "cn-mee-1h", "eu-eea", "us-epa", "us-epa-nc"];
+            const preferredCodes =
+                {
+                    US: ["us-epa", "us-epa-nc"],
+                    CN: ["cn-mee", "cn-mee-1h"],
+                }[preferredStandard] ?? [];
+
+            for (const code of preferredCodes) {
+                const index = indexes?.find(index => index.code === code);
+                if (index) {
+                    Console.info("✅ indexCodeToScale", `index.code: ${index.code}`);
+                    return index;
+                }
+            }
+
             for (const index of indexes) {
                 if (supportedCodes.includes(index.code)) {
                     Console.info("✅ indexCodeToScale", `index.code: ${index.code}`);
