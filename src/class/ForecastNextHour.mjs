@@ -76,9 +76,10 @@ export default class ForecastNextHour {
 
     static WeatherCondition(sentence) {
         Console.info("☑️ WeatherCondition", `sentence: ${sentence}`);
+        sentence = `${sentence ?? ""}`.toLowerCase();
         let weatherCondition = "CLEAR";
         Object.keys(ForecastNextHour.#Configs.WeatherCondition).forEach(key => {
-            if (sentence.includes(key)) weatherCondition = ForecastNextHour.#Configs.WeatherCondition[key];
+            if (sentence.includes(key.toLowerCase())) weatherCondition = ForecastNextHour.#Configs.WeatherCondition[key];
         });
         Console.info(`✅ WeatherCondition: ${weatherCondition}`);
         return weatherCondition;
@@ -87,9 +88,10 @@ export default class ForecastNextHour {
     // Infer the precipitation type from the description text.
     static PrecipitationType(sentence) {
         Console.info("☑️ PrecipitationType", `sentence: ${sentence}`);
+        sentence = `${sentence ?? ""}`.toLowerCase();
         let precipitationType = "CLEAR";
         Object.keys(ForecastNextHour.#Configs.PrecipitationType).forEach(key => {
-            if (sentence.includes(key)) precipitationType = ForecastNextHour.#Configs.PrecipitationType[key];
+            if (sentence.includes(key.toLowerCase())) precipitationType = ForecastNextHour.#Configs.PrecipitationType[key];
         });
         Console.info(`✅ PrecipitationType: ${precipitationType}`);
         return precipitationType;
@@ -103,7 +105,7 @@ export default class ForecastNextHour {
             minute.precipitationIntensity = Math.trunc(minute.precipitationIntensity * 1000000) / 1000000;
             minute.perceivedPrecipitationIntensity = ForecastNextHour.#ConvertPrecipitationIntensity(minute.precipitationIntensity, units);
             // Infer condition and summaryCondition from perceivedPrecipitationIntensity and precipitationChance.
-            if (minute.perceivedPrecipitationIntensity > 2) {
+            if (minute.perceivedPrecipitationIntensity >= 2) {
                 // Heavy precipitation, strongly perceptible.
                 switch (precipitationType) {
                     case "RAIN":
@@ -119,7 +121,7 @@ export default class ForecastNextHour {
 
                 minute.summaryCondition = precipitationType;
                 minute.clear = false;
-            } else if (minute.perceivedPrecipitationIntensity > 1) {
+            } else if (minute.perceivedPrecipitationIntensity >= 1) {
                 // Moderate precipitation, clearly perceptible.
                 switch (precipitationType) {
                     case "RAIN":
@@ -134,7 +136,7 @@ export default class ForecastNextHour {
                 }
                 minute.summaryCondition = precipitationType;
                 minute.clear = false;
-            } else if (minute.perceivedPrecipitationIntensity > 0.1) {
+            } else if (minute.perceivedPrecipitationIntensity >= 0.1) {
                 // Apple Weather displays no precipitation when perceivedPrecipitationIntensity is below 0.1.
                 // Light precipitation that can be perceived.
                 switch (precipitationType) {
@@ -520,7 +522,8 @@ export default class ForecastNextHour {
         } else if (precipitationIntensity > Range.LIGHT[0] && precipitationIntensity <= Range.LIGHT[1]) {
             // Light precipitation, perceptible.
             // Calculate perceived intensity in the 0-1 range.
-            perceivedPrecipitationIntensity = Math.min(1, (precipitationIntensity - Range.LIGHT[0]) / (Range.LIGHT[1] - Range.LIGHT[0]));
+            const lightProgress = (precipitationIntensity - Range.LIGHT[0]) / (Range.LIGHT[1] - Range.LIGHT[0]);
+            perceivedPrecipitationIntensity = 0.1 + Math.min(0.9, lightProgress * 0.9);
         } else if (precipitationIntensity > Range.MODERATE[0] && precipitationIntensity <= Range.MODERATE[1]) {
             // Moderate precipitation, clearly perceptible.
             // Calculate perceived intensity in the 1-2 range.

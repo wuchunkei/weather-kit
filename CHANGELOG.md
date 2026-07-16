@@ -1,3 +1,12 @@
+## 3.1.8
+
+### Bug Fixes
+  * Normalized QWeather CO pollutant units across `mg/m3`, `μg/m3`, `ppm`, and `ppb` to avoid incorrect WeatherKit pollution values.
+  * Fixed QWeather rain condition downgrades by refining current, hourly, and daily rain condition codes with measured precipitation amounts.
+  * Aligned OpenWeather rain condition labels with measured precipitation intensity so low-rate rain is not shown as moderate rain only because of the provider weather code.
+  * Fixed next-hour precipitation chart scaling so visible light rain is not flattened below the Weather app's light-rain band, and made next-hour rain/snow summary matching case-insensitive.
+  * Reduced QWeather injected weather data expiry times and fixed reported-time handling so refreshed provider data can be picked up sooner.
+
 ## 3.1.7
 
 ### New Features

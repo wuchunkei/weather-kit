@@ -53,24 +53,50 @@ export default class Weather {
         return to; // Return the same reference.
     }
 
+    static RefineRainConditionByPrecipitation(conditionCode, precipitation, period = "hourly", options = {}) {
+        const amount = Number.parseFloat(precipitation);
+        if (!Number.isFinite(amount) || amount <= 0) return conditionCode;
+
+        const thresholds = period === "daily" ? { rain: 10, heavyRain: 25 } : { rain: 2.5, heavyRain: 8 };
+        const measuredCondition = amount >= thresholds.heavyRain ? "HEAVY_RAIN" : amount >= thresholds.rain ? "RAIN" : "DRIZZLE";
+        const severity = {
+            DRIZZLE: 1,
+            RAIN: 2,
+            HEAVY_RAIN: 3,
+        };
+        const preserveConditions = new Set(["THUNDERSTORMS", "SLEET", "FREEZING_DRIZZLE", "SNOW", "HEAVY_SNOW", "BLIZZARD", "FLURRIES"]);
+
+        if (preserveConditions.has(conditionCode)) return conditionCode;
+        if (!conditionCode) return measuredCondition;
+        if (options.mode === "measured" && severity[conditionCode]) return measuredCondition;
+        if (!severity[conditionCode]) return severity[measuredCondition] >= severity.RAIN ? measuredCondition : conditionCode;
+        return severity[measuredCondition] > severity[conditionCode] ? measuredCondition : conditionCode;
+    }
+
     static ConvertWeatherCode(skycon) {
         switch (skycon) {
             // Clear.
             case "\u6674":
+            case "Sunny":
+            case "Clear":
             case "CLEAR_DAY":
             case "CLEAR_NIGHT":
                 return "CLEAR";
 
             // Cloud-related values.
             case "\u591a\u4e91":
+            case "Partly Cloudy":
             case "PARTLY_CLOUDY_DAY":
             case "PARTLY_CLOUDY_NIGHT":
                 return "PARTLY_CLOUDY";
             case "\u5c11\u4e91":
+            case "Few Clouds":
                 return "MOSTLY_CLEAR";
             case "\u6674\u95f4\u591a\u4e91":
                 return "PARTLY_CLOUDY";
             case "\u9634":
+            case "Cloudy":
+            case "Overcast":
             case "CLOUDY":
                 return "CLOUDY";
 
@@ -85,12 +111,14 @@ export default class Weather {
             case "\u5f3a\u6d53\u96fe":
             case "\u5927\u96fe":
             case "\u7279\u5f3a\u6d53\u96fe":
+            case "Fog":
             case "FOG":
                 return "FOGGY";
             case "\u973e":
             case "\u4e2d\u5ea6\u973e":
             case "\u91cd\u5ea6\u973e":
             case "\u4e25\u91cd\u973e":
+            case "Haze":
             case "LIGHT_HAZE":
             case "MODERATE_HAZE":
             case "HEAVY_HAZE":
@@ -108,16 +136,24 @@ export default class Weather {
             // Rain-related values.
             case "\u5c0f\u96e8":
             case "\u6bdb\u6bdb\u96e8/\u7ec6\u96e8":
+            case "Light Rain":
+            case "Drizzle Rain":
             case "LIGHT_RAIN":
                 return "DRIZZLE";
             case "\u96e8":
             case "\u9635\u96e8":
             case "\u4e2d\u96e8":
             case "\u5c0f\u5230\u4e2d\u96e8":
+            case "Rain":
+            case "Shower Rain":
+            case "Moderate Rain":
+            case "Light to Moderate Rain":
             case "MODERATE_RAIN":
                 return "RAIN";
             case "\u5927\u96e8":
             case "\u4e2d\u5230\u5927\u96e8":
+            case "Heavy Rain":
+            case "Moderate to Heavy Rain":
                 return "HEAVY_RAIN";
             case "\u66b4\u96e8":
             case "\u5927\u66b4\u96e8":
@@ -127,12 +163,22 @@ export default class Weather {
             case "\u66b4\u96e8\u5230\u5927\u66b4\u96e8":
             case "\u5927\u66b4\u96e8\u5230\u7279\u5927\u66b4\u96e8":
             case "\u6781\u7aef\u964d\u96e8":
+            case "Rainstorm":
+            case "Heavy Rainstorm":
+            case "Severe Rainstorm":
+            case "Heavy Rain to Rainstorm":
+            case "Rainstorm to Heavy Rainstorm":
+            case "Heavy to Severe Rainstorm":
+            case "Extreme Rain":
             case "HEAVY_RAIN":
                 return "HEAVY_RAIN";
             case "\u96f7\u9635\u96e8":
             case "\u5f3a\u96f7\u9635\u96e8":
+            case "Thundershower":
+            case "Heavy Thunderstorm":
             case "STORM_RAIN":
             case "\u96f7\u9635\u96e8\u4f34\u6709\u51b0\u96f9":
+            case "Thundershower with Hail":
                 return "THUNDERSTORMS";
 
             // Snow-related values.

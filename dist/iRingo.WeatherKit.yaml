@@ -162,39 +162,39 @@ scriptings:
 - http_request:
     name: WeatherKit.api.airQualityScale.request
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/request.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/request.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
 - http_request:
     name: 🌤 WeatherKit.api.availability.request
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/request.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/request.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
 - http_request:
     name: 🌤 WeatherKit.api.weather.request
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/request.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/request.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
 - http_response:
     name: 🌤 WeatherKit.api.availability.response
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[123]\/availability\/
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/response.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/response.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
     body_required: true
 - http_response:
     name: WeatherKit.api.severeWeatherNotificationChannels.response
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/severeWeatherNotificationChannels\/global$
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/response.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/response.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
     body_required: true
 - http_response:
     name: 🌤 WeatherKit.api.weather.response
     match: ^https?:\/\/weatherkit\.apple\.com\/api\/v[23]\/weather\/
-    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.7/response.bundle.js
+    script_url: https://github.com/wuchunkei/weather-kit/releases/download/v3.1.8/response.bundle.js
     env:
       _compat.$argument: Weather.Replace="{{{Weather.Replace}}}"&Weather.Provider="{{{Weather.Provider}}}"&Weather.Fallback.Provider="{{{Weather.Fallback.Provider}}}"&NextHour.Provider="{{{NextHour.Provider}}}"&NextHour.Fallback.Provider="{{{NextHour.Fallback.Provider}}}"&AirQuality.Replace="{{{AirQuality.Replace}}}"&AirQuality.Provider="{{{AirQuality.Provider}}}"&AirQuality.Pollutants.Provider="{{{AirQuality.Pollutants.Provider}}}"&AirQuality.Standard="{{{AirQuality.Standard}}}"&AirQuality.RequestTimeout="{{{AirQuality.RequestTimeout}}}"&AirQuality.Fallback.Provider="{{{AirQuality.Fallback.Provider}}}"&API.OpenWeather.URL="{{{API.OpenWeather.URL}}}"&API.OpenWeather.Token="{{{API.OpenWeather.Token}}}"&API.QWeather.Host="{{{API.QWeather.Host}}}"&API.QWeather.Token="{{{API.QWeather.Token}}}"&API.IQAir.URL="{{{API.IQAir.URL}}}"&API.IQAir.Token="{{{API.IQAir.Token}}}"&API.WAQI.Token="{{{API.WAQI.Token}}}"&Storage="{{{Storage}}}"&LogLevel="{{{LogLevel}}}"
     body_required: true

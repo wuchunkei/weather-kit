@@ -106,15 +106,21 @@ export default class OpenWeather {
         return Number.isFinite(fallbackNumber) ? fallbackNumber : undefined;
     }
 
+    static #PrecipitationAmount(data = {}, type) {
+        const value = data?.[type];
+        if (value && typeof value === "object") return OpenWeather.#Number(value?.["1h"] ?? value?.["3h"], 0);
+        return OpenWeather.#Number(value, 0);
+    }
+
     static #PrecipitationIntensity(data = {}) {
-        const rain = OpenWeather.#Number(data?.rain?.["1h"], 0);
-        const snow = OpenWeather.#Number(data?.snow?.["1h"], 0);
+        const rain = OpenWeather.#PrecipitationAmount(data, "rain");
+        const snow = OpenWeather.#PrecipitationAmount(data, "snow");
         return (rain ?? 0) + (snow ?? 0);
     }
 
     static #PrecipitationType(data = {}) {
-        const rain = OpenWeather.#Number(data?.rain?.["1h"], 0);
-        const snow = OpenWeather.#Number(data?.snow?.["1h"], 0);
+        const rain = OpenWeather.#PrecipitationAmount(data, "rain");
+        const snow = OpenWeather.#PrecipitationAmount(data, "snow");
         const id = OpenWeather.#Integer(data?.weather?.[0]?.id);
         if ((snow ?? 0) > 0 || (id >= 600 && id < 700)) return "SNOW";
         if ((rain ?? 0) > 0 || (id >= 200 && id < 600)) return "RAIN";
@@ -166,6 +172,10 @@ export default class OpenWeather {
         }
     }
 
+    static #RefineRainCondition(weather, precipitationIntensity, period = "hourly") {
+        return Weather.RefineRainConditionByPrecipitation(OpenWeather.#WeatherCondition(weather), precipitationIntensity, period, { mode: "measured" });
+    }
+
     static #MoonPhase(moonPhase) {
         const value = OpenWeather.#Number(moonPhase);
         if (value === undefined) return undefined;
@@ -198,7 +208,7 @@ export default class OpenWeather {
                 metadata: this.#Metadata(body, "MODELED", current.dt),
                 asOf: current.dt,
                 cloudCover: OpenWeather.#Integer(current.clouds),
-                conditionCode: OpenWeather.#WeatherCondition(current.weather?.[0]),
+                conditionCode: OpenWeather.#RefineRainCondition(current.weather?.[0], precipitationIntensity),
                 daylight: OpenWeather.#Daylight(current),
                 humidity: OpenWeather.#Integer(current.humidity),
                 perceivedPrecipitationIntensity: precipitationIntensity,
@@ -268,7 +278,7 @@ export default class OpenWeather {
                     const precipitationIntensity = OpenWeather.#PrecipitationIntensity(hour);
                     return {
                         cloudCover: OpenWeather.#Integer(hour.clouds),
-                        conditionCode: OpenWeather.#WeatherCondition(hour.weather?.[0]),
+                        conditionCode: OpenWeather.#RefineRainCondition(hour.weather?.[0], precipitationIntensity),
                         daylight: OpenWeather.#Daylight(hour),
                         forecastStart: hour.dt,
                         humidity: OpenWeather.#Integer(hour.humidity),
@@ -309,10 +319,11 @@ export default class OpenWeather {
                 metadata: this.#Metadata(body, "MODELED", body.data[0].dt),
                 days: body.data.map(day => {
                     const precipitationIntensity = OpenWeather.#PrecipitationIntensity(day);
+                    const conditionCode = OpenWeather.#RefineRainCondition(day.weather?.[0], precipitationIntensity, "daily");
                     return {
                         forecastStart: day.dt,
                         forecastEnd: day.dt ? day.dt + 24 * 3600 : undefined,
-                        conditionCode: OpenWeather.#WeatherCondition(day.weather?.[0]),
+                        conditionCode,
                         humidityMax: OpenWeather.#Integer(day.humidity),
                         humidityMin: OpenWeather.#Integer(day.humidity),
                         maxUvIndex: OpenWeather.#Number(day.uvi),
@@ -336,7 +347,7 @@ export default class OpenWeather {
                             forecastStart: day.dt ? day.dt + 7 * 3600 : undefined,
                             forecastEnd: day.dt ? day.dt + 19 * 3600 : undefined,
                             cloudCover: OpenWeather.#Integer(day.clouds),
-                            conditionCode: OpenWeather.#WeatherCondition(day.weather?.[0]),
+                            conditionCode,
                             humidityMax: OpenWeather.#Integer(day.humidity),
                             humidityMin: OpenWeather.#Integer(day.humidity),
                             precipitationAmount: precipitationIntensity,
@@ -354,7 +365,7 @@ export default class OpenWeather {
                             forecastStart: day.dt ? day.dt + 19 * 3600 : undefined,
                             forecastEnd: day.dt ? day.dt + 31 * 3600 : undefined,
                             cloudCover: OpenWeather.#Integer(day.clouds),
-                            conditionCode: OpenWeather.#WeatherCondition(day.weather?.[0]),
+                            conditionCode,
                             humidityMax: OpenWeather.#Integer(day.humidity),
                             humidityMin: OpenWeather.#Integer(day.humidity),
                             precipitationAmount: precipitationIntensity,

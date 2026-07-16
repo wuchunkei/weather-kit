@@ -128,7 +128,7 @@ export default class AirQuality {
      *
      * Notes:
      * - This is the shared entry point for air-quality normalization, currently focused on pollutant units.
-     * - QWeather reports CO in mg/m3, while WeatherKit expects ug/m3.
+     * - QWeather can report CO in mg/m3, ug/m3, ppm, or ppb depending on API version/source.
      * - Add future provider-specific fixes here; this method can be promoted to FixAirQuality if needed.
      *
      * @param {any} airQuality - Air-quality object.
@@ -142,8 +142,26 @@ export default class AirQuality {
                 airQuality.pollutants = airQuality?.pollutants?.map(pollutant => {
                     switch (pollutant.pollutantType) {
                         case "CO": {
-                            const { mgm3, ugm3 } = AirQuality.Config.Units.WeatherKit;
-                            pollutant.amount = AirQuality.ConvertUnit(pollutant.amount, mgm3, ugm3);
+                            const { ugm3, mgm3, ppb, ppm } = AirQuality.Config.Units.WeatherKit;
+                            const stpConversionFactor = AirQuality.Config.STP_ConversionFactors.US.CO;
+                            switch (pollutant.units) {
+                                case ugm3:
+                                    break;
+                                case mgm3:
+                                    pollutant.amount = AirQuality.ConvertUnit(pollutant.amount, mgm3, ugm3);
+                                    pollutant.units = ugm3;
+                                    break;
+                                case ppm:
+                                    pollutant.amount = AirQuality.ConvertUnit(pollutant.amount, ppm, ugm3, stpConversionFactor);
+                                    pollutant.units = ugm3;
+                                    break;
+                                case ppb:
+                                    pollutant.amount = AirQuality.ConvertUnit(pollutant.amount, ppb, ugm3, stpConversionFactor);
+                                    pollutant.units = ugm3;
+                                    break;
+                                default:
+                                    break;
+                            }
                             break;
                         }
                         default:

@@ -8,7 +8,7 @@ export default class QWeather {
         this.Name = "QWeather";
         this.Version = "5.1.0";
         Console.log(`🟧 ${this.Name} v${this.Version}`);
-        this.endpoint = `https://${host || "devapi.qweather.com"}`;
+        this.endpoint = QWeather.#NormalizeEndpoint(host || "devapi.qweather.com");
         this.headers = { "X-QW-Api-Key": token };
         this.version = parameters.version;
         this.language = parameters.language;
@@ -20,6 +20,14 @@ export default class QWeather {
 
     #cache = {
         airQualityCurrent: {},
+    };
+
+    static #TTL = {
+        currentWeather: 10 * 60,
+        airQuality: 10 * 60,
+        minutely: 5 * 60,
+        hourly: 20 * 60,
+        daily: 60 * 60,
     };
 
     #Config = {
@@ -59,6 +67,23 @@ export default class QWeather {
             AirQuality: ["AD", "BE", "BG", "CA", "CN", "HR", "CZ", "DK", "FI", "FR", "DE", "GI", "GR", "HK", "HU", "IE", "JP", "KR", "LV", "LT", "MO", "MT", "NL", "MK", "NO", "PL", "PT", "RO", "RS", "SG", "SK", "SI", "ES", "SE", "CH", "TW", "TH", "GB", "US"],
         },
     };
+
+    static #NormalizeEndpoint(host = "devapi.qweather.com") {
+        const endpoint = /^https?:\/\//i.test(host) ? host : `https://${host}`;
+        return endpoint.replace(/\/+$/, "");
+    }
+
+    static #ToUnixTime(value, fallback = Math.trunc(Date.now() / 1000)) {
+        const timestamp = Math.trunc(new Date(value).getTime() / 1000);
+        return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : fallback;
+    }
+
+    static #Number(value, fallback = undefined) {
+        const number = Number.parseFloat(value);
+        if (Number.isFinite(number)) return number;
+        const fallbackNumber = Number.parseFloat(fallback);
+        return Number.isFinite(fallbackNumber) ? fallbackNumber : undefined;
+    }
 
     static async GetLocationsGrid(qweatherCache, setCache) {
         Console.info("☑️ GetLocationsGrid");
@@ -186,24 +211,28 @@ export default class QWeather {
             const body = await fetch(request).then(response => JSON.parse(response?.body ?? "{}"));
             switch (body?.code) {
                 case "200": {
-                    const timeStamp = (Date.now() / 1000) | 0;
+                    const timeStamp = Math.trunc(Date.now() / 1000);
+                    const precipitationIntensity = QWeather.#Number(body?.now?.precip, 0);
+                    const conditionCode = Weather.RefineRainConditionByPrecipitation(Weather.ConvertWeatherCode(body?.now?.text), precipitationIntensity);
                     currentWeather = {
                         metadata: {
                             attributionUrl: body?.fxLink,
-                            expireTime: timeStamp + 60 * 60,
+                            expireTime: timeStamp + QWeather.#TTL.currentWeather,
                             language: "zh-CN", // `${this.language}-${this.country}`,
                             latitude: this.latitude,
                             longitude: this.longitude,
                             providerName: "QWeather",
                             readTime: timeStamp,
-                            reportedTime: (new Date(body?.now?.pubTime).getTime() / 1000) | 0,
+                            reportedTime: QWeather.#ToUnixTime(body?.now?.obsTime ?? body?.updateTime, timeStamp),
                             temporarilyUnavailable: false,
                             sourceType: "STATION",
                         },
                         cloudCover: Number.parseInt(body?.now?.cloud, 10),
-                        conditionCode: Weather.ConvertWeatherCode(body?.now?.text),
+                        conditionCode,
                         humidity: Number.parseInt(body?.now?.humidity, 10),
-                        perceivedPrecipitationIntensity: Number.parseFloat(body?.now?.precip),
+                        perceivedPrecipitationIntensity: precipitationIntensity,
+                        precipitationAmount1h: precipitationIntensity,
+                        precipitationIntensity,
                         pressure: Number.parseFloat(body?.now?.pressure),
                         temperature: Number.parseFloat(body?.now?.temp),
                         temperatureApparent: Number.parseFloat(body?.now?.feelsLike),
@@ -245,17 +274,17 @@ export default class QWeather {
             const body = await fetch(request).then(response => JSON.parse(response?.body ?? "{}"));
             switch (body?.code) {
                 case "200": {
-                    const timeStamp = (Date.now() / 1000) | 0;
+                    const timeStamp = Math.trunc(Date.now() / 1000);
                     airQuality = {
                         metadata: {
                             attributionUrl: body?.fxLink,
-                            expireTime: timeStamp + 60 * 60,
+                            expireTime: timeStamp + QWeather.#TTL.airQuality,
                             language: "zh-CN", // `${this.language}-${this.country}`,
                             latitude: this.latitude,
                             longitude: this.longitude,
                             providerName: "QWeather",
                             readTime: timeStamp,
-                            reportedTime: (new Date(body?.now?.pubTime).getTime() / 1000) | 0,
+                            reportedTime: QWeather.#ToUnixTime(body?.now?.pubTime ?? body?.updateTime, timeStamp),
                             temporarilyUnavailable: false,
                             sourceType: "STATION",
                         },
@@ -359,19 +388,19 @@ export default class QWeather {
             const body = await fetch(request).then(response => JSON.parse(response?.body ?? "{}"));
             switch (body?.code) {
                 case "200": {
-                    const timeStamp = (Date.now() / 1000) | 0;
+                    const timeStamp = Math.trunc(Date.now() / 1000);
                     let minuteStemp = new Date(body?.updateTime).setSeconds(0, 0);
                     minuteStemp = minuteStemp.valueOf() / 1000;
                     forecastNextHour = {
                         metadata: {
                             attributionUrl: body?.fxLink,
-                            expireTime: timeStamp + 60 * 60,
+                            expireTime: timeStamp + QWeather.#TTL.minutely,
                             language: "zh-CN", // `${this.language}-${this.country}`, // body?.lang,
                             latitude: this.latitude,
                             longitude: this.longitude,
                             providerName: "QWeather",
                             readTime: timeStamp,
-                            reportedTime: timeStamp,
+                            reportedTime: QWeather.#ToUnixTime(body?.updateTime, timeStamp),
                             temporarilyUnavailable: false,
                             sourceType: "MODELED",
                         },
@@ -434,35 +463,37 @@ export default class QWeather {
             const body = await fetch(request).then(response => JSON.parse(response?.body ?? "{}"));
             switch (body?.code) {
                 case "200": {
-                    const timeStamp = (Date.now() / 1000) | 0;
+                    const timeStamp = Math.trunc(Date.now() / 1000);
                     forecastHourly = {
                         metadata: {
                             attributionUrl: body?.fxLink,
-                            expireTime: timeStamp + 60 * 60,
+                            expireTime: timeStamp + QWeather.#TTL.hourly,
                             language: "zh-CN", // `${this.language}-${this.country}`, // body?.lang,
                             latitude: this.latitude,
                             longitude: this.longitude,
                             providerName: "QWeather",
                             readTime: timeStamp,
-                            reportedTime: new Date(body?.updateTime),
+                            reportedTime: QWeather.#ToUnixTime(body?.updateTime, timeStamp),
                             temporarilyUnavailable: false,
                             sourceType: "STATION",
                         },
                         hours: body?.hourly?.map(hourly => {
+                            const precipitationAmount = QWeather.#Number(hourly?.precip, 0);
+                            const conditionCode = Weather.RefineRainConditionByPrecipitation(Weather.ConvertWeatherCode(hourly?.text), precipitationAmount);
                             return {
                                 cloudCover: Number.parseInt(hourly?.cloud, 10),
                                 // cloudCoverHighAltPct: 0, // Not given
                                 // cloudCoverLowAltPct: 0, // Not given
                                 // cloudCoverMidAltPct: 0, // Not given
-                                conditionCode: Weather.ConvertWeatherCode(hourly?.text),
+                                conditionCode,
                                 // daylight: false, // Not given
                                 forecastStart: (new Date(hourly?.fxTime).getTime() / 1000) | 0,
                                 humidity: Number.parseInt(hourly?.humidity, 10),
-                                // perceivedPrecipitationIntensity: "", // Not given
-                                precipitationAmount: Number.parseFloat(hourly?.precip),
+                                perceivedPrecipitationIntensity: precipitationAmount,
+                                precipitationAmount,
                                 precipitationChance: Number.parseInt(hourly?.pop, 10),
-                                precipitationIntensity: Number.parseInt(hourly?.precip, 10),
-                                // precipitationType: "", // Not given
+                                precipitationIntensity: precipitationAmount,
+                                precipitationType: precipitationAmount > 0 ? "RAIN" : undefined,
                                 pressure: Number.parseFloat(hourly?.pressure),
                                 // pressureTrend: "", // Not given
                                 // snowfallAmount: 0, // Not given
@@ -511,24 +542,28 @@ export default class QWeather {
             const body = await fetch(request).then(response => JSON.parse(response?.body ?? "{}"));
             switch (body?.code) {
                 case "200": {
-                    const timeStamp = (Date.now() / 1000) | 0;
+                    const timeStamp = Math.trunc(Date.now() / 1000);
+                    const reportedDate = new Date(body?.updateTime);
                     const metadata = {
                         attributionUrl: body?.fxLink,
-                        expireTime: timeStamp + 60 * 60,
+                        expireTime: timeStamp + QWeather.#TTL.daily,
                         language: "zh-CN", // `${this.language}-${this.country}`, // body?.lang,
                         latitude: this.latitude,
                         longitude: this.longitude,
                         providerName: "QWeather",
                         readTime: timeStamp,
-                        reportedTime: new Date(body?.updateTime),
+                        reportedTime: QWeather.#ToUnixTime(body?.updateTime, timeStamp),
                         temporarilyUnavailable: false,
                         sourceType: "STATION",
                     };
-                    const timezoneOffset = metadata.reportedTime.getTimezoneOffset();
+                    const timezoneOffset = Number.isFinite(reportedDate.getTime()) ? reportedDate.getTimezoneOffset() : 0;
                     forecastDaily = {
                         metadata: metadata,
                         days: body?.daily?.map(daily => {
                             const timeStamp = ((Date.parse(daily?.fxDate) / 1000) | 0) + timezoneOffset * 60; // Convert local date to a Unix timestamp.
+                            const precipitationAmount = QWeather.#Number(daily?.precip, 0);
+                            const daytimeCondition = Weather.RefineRainConditionByPrecipitation(Weather.ConvertWeatherCode(daily?.textDay), precipitationAmount, "daily");
+                            const overnightCondition = Weather.RefineRainConditionByPrecipitation(Weather.ConvertWeatherCode(daily?.textNight), precipitationAmount, "daily");
                             return {
                                 forecastStart: timeStamp,
                                 forecastEnd: timeStamp + 24 * 3600, // 24 hours
@@ -540,10 +575,10 @@ export default class QWeather {
                                 moonPhase: Weather.ConvertMoonPhase(daily?.moonPhase),
                                 moonrise: this.#ConvertTimeStamp(daily?.fxDate, daily?.moonrise),
                                 moonset: this.#ConvertTimeStamp(daily?.fxDate, daily?.moonset),
-                                precipitationAmount: Number.parseFloat(daily?.precip),
+                                precipitationAmount,
                                 // precipitationAmountByType: [], // Not given
                                 // precipitationChance: 0, // Not given
-                                // precipitationType: "", // Not given
+                                precipitationType: precipitationAmount > 0 ? "RAIN" : undefined,
                                 // snowfallAmount: 0, // Not given
                                 // solarMidnight: 0, // Not given
                                 // solarNoon: 0, // Not given
@@ -571,14 +606,14 @@ export default class QWeather {
                                     // cloudCoverHighAltPct: 0, // Not given
                                     // cloudCoverLowAltPct: 0, // Not given
                                     // cloudCoverMidAltPct: 0, // Not given
-                                    conditionCode: Weather.ConvertWeatherCode(daily?.textDay),
+                                    conditionCode: daytimeCondition,
                                     // Use the whole-day humidity value instead.
                                     // humidityMax: daily?.humidity, // Not Accurate
                                     // humidityMin: daily?.humidity, // Not Accurate
-                                    precipitationAmount: Number.parseFloat(daily?.precip),
+                                    precipitationAmount,
                                     // precipitationAmountByType: [], // Not given
                                     // precipitationChance: 0, // Not given
-                                    // precipitationType: "", // Not given
+                                    precipitationType: precipitationAmount > 0 ? "RAIN" : undefined,
                                     // snowfallAmount: 0, // Not given
                                     // temperatureMax: 0, // Not given
                                     // temperatureMin: 0, // Not given
@@ -597,14 +632,14 @@ export default class QWeather {
                                     // cloudCoverHighAltPct: 0, // Not given
                                     // cloudCoverLowAltPct: 0, // Not given
                                     // cloudCoverMidAltPct: 0, // Not given
-                                    conditionCode: Weather.ConvertWeatherCode(daily?.textNight),
+                                    conditionCode: overnightCondition,
                                     // Use the whole-day humidity value instead.
                                     // humidityMax: daily?.humidity, // Not Accurate
                                     // humidityMin: daily?.humidity, // Not Accurate
-                                    precipitationAmount: Number.parseFloat(daily?.precip),
+                                    precipitationAmount,
                                     // precipitationAmountByType: [], // Not given
                                     // precipitationChance: 0, // Not given
-                                    // precipitationType: "", // Not given
+                                    precipitationType: precipitationAmount > 0 ? "RAIN" : undefined,
                                     // snowfallAmount: 0, // Not given
                                     // temperatureMax: 0, // Not given
                                     // temperatureMin: 0, // Not given
@@ -673,14 +708,15 @@ export default class QWeather {
         return {};
     }
 
-    #Metadata(attributionUrl = `https://www.qweather.com/`, sourceType = "MODELED", temporarilyUnavailable = false) {
-        const timeStamp = Date.now() / 1000;
+    #Metadata(attributionUrl = `https://www.qweather.com/`, sourceType = "MODELED", temporarilyUnavailable = false, options = {}) {
+        const timeStamp = Math.trunc(Date.now() / 1000);
+        const expireSeconds = options.expireSeconds ?? QWeather.#TTL.airQuality;
         return {
             longitude: this.longitude,
             providerName: "QWeather",
-            reportedTime: timeStamp,
+            reportedTime: QWeather.#ToUnixTime(options.reportedTime, timeStamp),
             latitude: this.latitude,
-            expireTime: timeStamp + 60 * 60,
+            expireTime: timeStamp + expireSeconds,
             attributionUrl,
             temporarilyUnavailable,
             readTime: timeStamp,
